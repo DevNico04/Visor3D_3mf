@@ -36,7 +36,7 @@ import {
   type ResolvedPreset,
 } from './presets/schema';
 
-const APP_VERSION = '0.5.0';
+const APP_VERSION = '0.6.0';
 const REPO_URL = 'https://github.com/DevNico04/Visor3D_3mf';
 const BASE_URL = import.meta.env.BASE_URL;
 const ACTIVE_PRESET_KEY = 'visor3d:activePreset';

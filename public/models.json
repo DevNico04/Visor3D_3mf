@@ -1,140 +1,140 @@
 {
-  "generatedAt": "2026-12-15T11:52:08.455Z",
+  "generatedAt": "2026-12-15T14:30:01.946Z",
   "models": [
     {
-      "id": "soportemicro",
-      "name": "soportemicro.3mf",
-      "file": "models/soportemicro.3mf",
-      "thumb": null,
-      "sizeBytes": 93883,
-      "sha256": "e3c67d5cdf51231ae2b583f540b115fc4616a4439ff735f90350045c3648281c",
-      "addedAt": "2026-12-15T11:52:01.775Z"
-    },
-    {
-      "id": "soportemicrofono",
-      "name": "soportemicrofono.3mf",
-      "file": "models/soportemicrofono.3mf",
-      "thumb": null,
-      "sizeBytes": 76674,
-      "sha256": "40b5655b8ba30df911b18c193e167a2dadf09e09f20827d9eaa35a0c63abf0ed",
-      "addedAt": "2026-12-15T11:52:01.775Z"
-    },
-    {
-      "id": "prueba4",
-      "name": "prueba4.3mf",
-      "file": "models/prueba4.3mf",
-      "thumb": null,
-      "sizeBytes": 182976,
-      "sha256": "6a0c1cd822c59291d885591d7784f7dcf428013feb54ab8906afd8232118a8dc",
-      "addedAt": "2026-12-15T11:52:01.774Z"
+      "id": "astrotag-with-fuzzy-skin",
+      "name": "Astrotag_with_Fuzzy_Skin.3mf",
+      "file": "models/Astrotag_with_Fuzzy_Skin.3mf",
+      "thumb": "models/thumbs/astrotag-with-fuzzy-skin.png",
+      "sizeBytes": 3599446,
+      "sha256": "cf2ef8bdbf20828fb9e407e3927cdd11059237fa07890f682e4038588c44f211",
+      "addedAt": "2026-12-14T10:00:55.648Z"
     },
     {
       "id": "pruebabuenaaltapapa16cm",
       "name": "pruebabuenaaltapapa16cm.3mf",
       "file": "models/pruebabuenaaltapapa16cm.3mf",
-      "thumb": null,
+      "thumb": "models/thumbs/pruebabuenaaltapapa16cm.png",
       "sizeBytes": 106121,
       "sha256": "565078fcb87a31f1157c72ad4b4b865f51da34716acd730b4860efea1f27d69c",
-      "addedAt": "2026-12-15T11:52:01.774Z"
+      "addedAt": "2026-12-13T19:14:52.829Z"
+    },
+    {
+      "id": "prueba4",
+      "name": "prueba4.3mf",
+      "file": "models/prueba4.3mf",
+      "thumb": "models/thumbs/prueba4.png",
+      "sizeBytes": 182976,
+      "sha256": "6a0c1cd822c59291d885591d7784f7dcf428013feb54ab8906afd8232118a8dc",
+      "addedAt": "2026-12-13T18:46:07.239Z"
     },
     {
       "id": "prueba2papa",
       "name": "prueba2papa.3mf",
       "file": "models/prueba2papa.3mf",
-      "thumb": null,
+      "thumb": "models/thumbs/prueba2papa.png",
       "sizeBytes": 195702,
       "sha256": "898ad2137abd7d4a37980439b0869b6b1dffab2036f41c8e91124d4fdefc625b",
-      "addedAt": "2026-12-15T11:52:01.773Z"
+      "addedAt": "2026-12-13T18:06:00.931Z"
     },
     {
       "id": "prueba1soportepapa",
       "name": "prueba1soportepapa.3mf",
       "file": "models/prueba1soportepapa.3mf",
-      "thumb": null,
+      "thumb": "models/thumbs/prueba1soportepapa.png",
       "sizeBytes": 178916,
       "sha256": "d303b89b2fabd05affe33e908af968acf3eaaf02137c84edce6973100cdaf0a5",
-      "addedAt": "2026-12-15T11:52:01.772Z"
+      "addedAt": "2026-12-12T09:51:43.261Z"
     },
     {
-      "id": "pasador",
-      "name": "Pasador.3mf",
-      "file": "models/Pasador.3mf",
-      "thumb": null,
-      "sizeBytes": 20836,
-      "sha256": "de81326d6af847e8329b00b60de9b0c9964b1a86e99d6943e7158acb42d3c349",
-      "addedAt": "2026-12-15T11:52:01.769Z"
+      "id": "soportemicro",
+      "name": "soportemicro.3mf",
+      "file": "models/soportemicro.3mf",
+      "thumb": "models/thumbs/soportemicro.png",
+      "sizeBytes": 93883,
+      "sha256": "e3c67d5cdf51231ae2b583f540b115fc4616a4439ff735f90350045c3648281c",
+      "addedAt": "2026-11-26T18:09:44.590Z"
     },
     {
-      "id": "superior",
-      "name": "Superior.3mf",
-      "file": "models/Superior.3mf",
-      "thumb": null,
-      "sizeBytes": 40251,
-      "sha256": "9744261e8c0fdc7cd3a6e88c15fafda444009886af48854843f7794c6b890816",
-      "addedAt": "2026-12-15T11:52:01.769Z"
-    },
-    {
-      "id": "tuvo",
-      "name": "Tuvo.3mf",
-      "file": "models/Tuvo.3mf",
-      "thumb": null,
-      "sizeBytes": 20253,
-      "sha256": "36d487eee574bcd4e17f17516f44d6afd5db53c2bc03d9ac8e6b9d6a2d57d162",
-      "addedAt": "2026-12-15T11:52:01.769Z"
-    },
-    {
-      "id": "tuvoajuste",
-      "name": "TuvoAjuste.3mf",
-      "file": "models/TuvoAjuste.3mf",
-      "thumb": null,
-      "sizeBytes": 39347,
-      "sha256": "cc8eef776f7511e22d1b2e42397071d75d60eaf1e882383ad2f61601db5f46a1",
-      "addedAt": "2026-12-15T11:52:01.769Z"
+      "id": "soportemicrofono",
+      "name": "soportemicrofono.3mf",
+      "file": "models/soportemicrofono.3mf",
+      "thumb": "models/thumbs/soportemicrofono.png",
+      "sizeBytes": 76674,
+      "sha256": "40b5655b8ba30df911b18c193e167a2dadf09e09f20827d9eaa35a0c63abf0ed",
+      "addedAt": "2026-11-26T18:06:38.535Z"
     },
     {
       "id": "funnel-75mm",
       "name": "Funnel_75mm.3mf",
       "file": "models/Funnel_75mm.3mf",
-      "thumb": null,
+      "thumb": "models/thumbs/funnel-75mm.png",
       "sizeBytes": 4527815,
       "sha256": "29de76c97c9674f03ae221d57b75eb20f2c917e4f8d7fc87fbaf4e9d2f434b45",
-      "addedAt": "2026-12-15T11:52:01.768Z"
-    },
-    {
-      "id": "cap-holder",
-      "name": "Cap_holder.3mf",
-      "file": "models/Cap_holder.3mf",
-      "thumb": null,
-      "sizeBytes": 679984,
-      "sha256": "f90d57c4ffc3f75fe22d251ed0aebf9120ad2ba7db8afca9185e5fbbbab15248",
-      "addedAt": "2026-12-15T11:52:01.763Z"
+      "addedAt": "2026-11-24T09:08:37.793Z"
     },
     {
       "id": "cap-holder-2",
       "name": "Cap_holder(2).3mf",
       "file": "models/Cap_holder(2).3mf",
-      "thumb": null,
+      "thumb": "models/thumbs/cap-holder-2.png",
       "sizeBytes": 679984,
       "sha256": "f90d57c4ffc3f75fe22d251ed0aebf9120ad2ba7db8afca9185e5fbbbab15248",
-      "addedAt": "2026-12-15T11:52:01.761Z"
+      "addedAt": "2026-11-23T16:39:10.637Z"
     },
     {
-      "id": "astrotag-with-fuzzy-skin",
-      "name": "Astrotag_with_Fuzzy_Skin.3mf",
-      "file": "models/Astrotag_with_Fuzzy_Skin.3mf",
-      "thumb": null,
-      "sizeBytes": 3599446,
-      "sha256": "cf2ef8bdbf20828fb9e407e3927cdd11059237fa07890f682e4038588c44f211",
-      "addedAt": "2026-12-15T11:52:01.760Z"
+      "id": "cap-holder",
+      "name": "Cap_holder.3mf",
+      "file": "models/Cap_holder.3mf",
+      "thumb": "models/thumbs/cap-holder.png",
+      "sizeBytes": 679984,
+      "sha256": "f90d57c4ffc3f75fe22d251ed0aebf9120ad2ba7db8afca9185e5fbbbab15248",
+      "addedAt": "2026-11-23T16:38:31.566Z"
+    },
+    {
+      "id": "superior",
+      "name": "Superior.3mf",
+      "file": "models/Superior.3mf",
+      "thumb": "models/thumbs/superior.png",
+      "sizeBytes": 40251,
+      "sha256": "9744261e8c0fdc7cd3a6e88c15fafda444009886af48854843f7794c6b890816",
+      "addedAt": "2026-11-13T10:35:48.205Z"
     },
     {
       "id": "bajo",
       "name": "Bajo.3mf",
       "file": "models/Bajo.3mf",
-      "thumb": null,
+      "thumb": "models/thumbs/bajo.png",
       "sizeBytes": 21840,
       "sha256": "62e3fc7e626f9198f87f34bc2da7da549e93ff4ec98b532d711cf5e1303da3d8",
-      "addedAt": "2026-12-15T11:52:01.760Z"
+      "addedAt": "2026-11-12T20:36:45.143Z"
+    },
+    {
+      "id": "pasador",
+      "name": "Pasador.3mf",
+      "file": "models/Pasador.3mf",
+      "thumb": "models/thumbs/pasador.png",
+      "sizeBytes": 20836,
+      "sha256": "de81326d6af847e8329b00b60de9b0c9964b1a86e99d6943e7158acb42d3c349",
+      "addedAt": "2026-11-12T16:54:03.735Z"
+    },
+    {
+      "id": "tuvoajuste",
+      "name": "TuvoAjuste.3mf",
+      "file": "models/TuvoAjuste.3mf",
+      "thumb": "models/thumbs/tuvoajuste.png",
+      "sizeBytes": 39347,
+      "sha256": "cc8eef776f7511e22d1b2e42397071d75d60eaf1e882383ad2f61601db5f46a1",
+      "addedAt": "2026-11-12T16:53:11.026Z"
+    },
+    {
+      "id": "tuvo",
+      "name": "Tuvo.3mf",
+      "file": "models/Tuvo.3mf",
+      "thumb": "models/thumbs/tuvo.png",
+      "sizeBytes": 20253,
+      "sha256": "36d487eee574bcd4e17f17516f44d6afd5db53c2bc03d9ac8e6b9d6a2d57d162",
+      "addedAt": "2026-11-12T16:52:47.232Z"
     }
   ]
 }

@@ -1,4 +1,4 @@
-name: Update models.json
+name: Update models and thumbnails
 
 on:
   push:
@@ -25,18 +25,37 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Build
+        run: npm run build
+
+      - name: Render thumbnails
+        run: node scripts/render-thumbnails.mjs
 
       - name: Generate models.json
         run: node scripts/generate-models-json.mjs
 
-      - name: Commit models.json if changed
+      - name: Commit models.json and thumbnails if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/models.json
+          git add public/models.json public/models/thumbs
           if git diff --cached --quiet; then
-            echo "models.json sin cambios"
+            echo "models.json y thumbnails sin cambios"
           else
-            git commit -m "chore: actualizar models.json"
+            git commit -m "chore: actualizar models.json y thumbnails"
             git push
           fi

@@ -20,10 +20,12 @@ npm test         # tests unitarios (Vitest)
 
 1. Copia el archivo `.3mf` en `public/models/`.
 2. Haz commit y push a `main`.
-3. El workflow `update-models.yml` regenera `public/models.json` y lo commitea.
+3. El workflow `update-models.yml` genera los thumbnails en `public/models/thumbs/` con Playwright (Chromium headless sobre `render.html`), regenera `public/models.json` y commitea ambos. Si un modelo falla al renderizar, se escribe un placeholder `Sin vista previa` y el resto sigue.
 4. El workflow `deploy.yml` publica la web con el modelo nuevo.
 
 Para regenerar `models.json` en local: `node scripts/generate-models-json.mjs`.
+
+Para generar thumbnails en local (requiere `npx playwright install chromium` una vez): `npm run build && npm run thumbs`. Se pueden pasar nombres de modelo o ids para renderizar solo esos.
 
 Nota: los modelos se guardan en `public/models/` (no en `models/`) para que Vite los copie a `dist/` y queden disponibles en GitHub Pages. El proyecto se sirve en la subruta `/Visor3D_3mf/`, y todas las rutas usan `import.meta.env.BASE_URL`.
 
@@ -45,5 +47,5 @@ URL esperada: <https://devnico04.github.io/Visor3D_3mf/>
 - [x] Fase 3 — Análisis: ángulos (Worker)
 - [x] Fase 4 — Islas, scoring y mapa de calor
 - [x] Fase 5 — Panel tipo Bambu Studio y presets
-- [ ] Fase 6 — Thumbnails con Playwright
+- [x] Fase 6 — Thumbnails con Playwright
 - [ ] Fase 7 — Pulido UI/UX
