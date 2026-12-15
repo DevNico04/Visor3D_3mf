@@ -1,0 +1,12 @@
+{
+  "id": "a1mini",
+  "name": "Bambu Lab A1 Mini",
+  "inherits": "base",
+  "values": {
+    "printer_model": "Bambu Lab A1 Mini",
+    "bed_size_x": 180,
+    "bed_size_y": 180,
+    "bed_size_z": 180,
+    "nozzle_diameter": 0.4
+  }
+}

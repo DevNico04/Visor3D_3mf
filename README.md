@@ -44,6 +44,6 @@ URL esperada: <https://devnico04.github.io/Visor3D_3mf/>
 - [x] Fase 2 — Galería y `models.json`
 - [x] Fase 3 — Análisis: ángulos (Worker)
 - [x] Fase 4 — Islas, scoring y mapa de calor
-- [ ] Fase 5 — Panel tipo Bambu Studio y presets
+- [x] Fase 5 — Panel tipo Bambu Studio y presets
 - [ ] Fase 6 — Thumbnails con Playwright
 - [ ] Fase 7 — Pulido UI/UX

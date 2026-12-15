@@ -686,3 +686,263 @@ a:hover {
   font-size: 0.6875rem;
   color: var(--text-500);
 }
+
+/* Fase 5: workspace Prepare/Preview, panel de settings y vista Project */
+.workspace {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  min-height: 0;
+}
+
+.workspace[hidden] {
+  display: none;
+}
+
+.workspace .viewer-host {
+  position: relative;
+  inset: auto;
+  flex: 1;
+  min-width: 0;
+}
+
+.workspace:not(.is-preview) .heatmap-legend,
+.workspace:not(.is-preview) .viewer-toolbar,
+.workspace:not(.is-preview) .results-panel {
+  display: none;
+}
+
+.workspace.is-preview .settings-pane {
+  display: none;
+}
+
+.settings-pane {
+  flex: 0 0 320px;
+  width: 320px;
+  height: 100%;
+  overflow-y: auto;
+  padding: 12px;
+  background: var(--bg-800);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-pane__title {
+  margin: 0 0 4px;
+  font-size: 0.9375rem;
+  color: var(--text-100);
+}
+
+.settings-empty {
+  margin: 0;
+  color: var(--text-500);
+  font-size: 0.8125rem;
+}
+
+.accordion {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-700);
+  overflow: hidden;
+}
+
+.accordion__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  background: var(--accent-gradient);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.accordion__chevron {
+  transition: transform 150ms ease;
+}
+
+.accordion:not(.is-open) .accordion__chevron {
+  transform: rotate(-90deg);
+}
+
+.accordion__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.field__label {
+  font-size: 0.8125rem;
+  color: var(--text-100);
+}
+
+.field__key {
+  font-size: 0.6875rem;
+  color: var(--text-500);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.field__range-value {
+  margin-left: auto;
+  font-size: 0.75rem;
+  color: var(--text-300);
+  font-variant-numeric: tabular-nums;
+}
+
+.field__control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.field__unit {
+  font-size: 0.6875rem;
+  color: var(--text-500);
+}
+
+.field__number,
+.field__select,
+.project-input {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-900);
+  color: var(--text-100);
+  font-size: 0.8125rem;
+}
+
+.field__number:focus,
+.field__select:focus,
+.project-input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.field__range {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.field__check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.field__text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.field__checkbox {
+  margin-top: 3px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.settings-reset {
+  margin-top: 4px;
+  width: 100%;
+}
+
+/* Vista Project */
+.project-view {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  padding: 24px;
+  background:
+    radial-gradient(ellipse at top, rgba(139, 92, 246, 0.08), transparent 55%),
+    var(--bg-900);
+}
+
+.project-card {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 20px 24px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-800);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.project-card__title {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.project-card__subtitle {
+  margin: 8px 0 0;
+  font-size: 0.9375rem;
+  color: var(--text-300);
+}
+
+.project-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.project-row__label {
+  font-size: 0.8125rem;
+  color: var(--text-300);
+}
+
+.project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.resolved-list {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(200px, 1.4fr);
+  gap: 6px 16px;
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.resolved-list dt {
+  color: var(--text-300);
+}
+
+.resolved-list dd {
+  margin: 0;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  color: var(--text-100);
+  font-variant-numeric: tabular-nums;
+}
+
+.resolved-key {
+  font-size: 0.6875rem;
+  color: var(--text-500);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}

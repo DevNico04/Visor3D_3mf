@@ -6,6 +6,8 @@ import { applyHeatmap, removeHeatmap, HEATMAP_PALETTE } from './viewer/heatmap';
 import { openModelPicker, setupDragDrop } from './ui/drag-drop';
 import { Gallery, type ModelEntry } from './ui/gallery';
 import { showToast } from './ui/toast';
+import { SettingsPanel } from './ui/settings-panel';
+import { Tabs, type TabId } from './ui/tabs';
 import { joinUrl } from './utils/url';
 import {
   AnalysisClient,
@@ -13,10 +15,33 @@ import {
   type MergedGeometryPart,
 } from './analysis/client';
 import { DEFAULT_THRESHOLDS, type AnalysisResult } from './analysis/types';
+import {
+  applyOverrides,
+  clearOverrides,
+  flattenPresetValues,
+  loadOverrides,
+  loadPresets,
+  presetThresholds,
+  resolvePreset,
+  saveOverrides,
+} from './presets/loader';
+import {
+  ALL_FIELDS,
+  DEFAULT_PRESET_ID,
+  PRESET_IDS,
+  type Preset,
+  type PresetField,
+  type PresetValue,
+  type PresetValues,
+  type ResolvedPreset,
+} from './presets/schema';
 
-const APP_VERSION = '0.4.0';
+const APP_VERSION = '0.5.0';
 const REPO_URL = 'https://github.com/DevNico04/Visor3D_3mf';
 const BASE_URL = import.meta.env.BASE_URL;
+const ACTIVE_PRESET_KEY = 'visor3d:activePreset';
+const PROJECT_NAME_KEY = 'visor3d:projectName';
+const REANALYSIS_DELAY_MS = 300;
 
 interface TabDef {
   id: string;
@@ -42,6 +67,7 @@ function buildLayout(): string {
       <button class="btn" id="back-to-gallery" type="button" hidden>← Volver a la galería</button>
       <span class="app-header__spacer"></span>
       <span class="analysis-status" id="analysis-status" role="status" hidden></span>
+      <button class="btn" id="load-preset" type="button">Cargar preset</button>
       <button class="btn btn--primary" id="open-local" type="button">Abrir modelo local</button>
     </header>
 
@@ -52,7 +78,7 @@ function buildLayout(): string {
           class="tab${i === 0 ? ' is-active' : ''}"
           role="tab"
           id="tab-${tab.id}"
-          aria-controls="panel-${tab.id}"
+          aria-controls="${tab.id === 'project' ? 'project-view' : 'workspace'}"
           aria-selected="${i === 0 ? 'true' : 'false'}"
           ${tab.disabled ? 'disabled title="No disponible en modo web" aria-disabled="true"' : ''}
           data-tab="${tab.id}"
@@ -62,53 +88,66 @@ function buildLayout(): string {
 
     <main class="app-main">
       <section class="gallery-view" id="gallery-view" aria-label="Galería de modelos"></section>
-      <div class="viewer-host is-hidden" id="viewer-host">
-        <div class="drop-overlay" aria-hidden="true">Suelta el archivo .3mf aquí</div>
-        <div class="loading-overlay" id="loading-overlay" hidden>
-          <span class="spinner" aria-hidden="true"></span>
-          <span>Cargando modelo…</span>
-        </div>
-        <div class="heatmap-legend" id="heatmap-legend" hidden>
-          <span><i style="background:#22c55e"></i>Seguro</span>
-          <span><i style="background:#eab308"></i>Aviso</span>
-          <span><i style="background:#f97316"></i>Crítico</span>
-          <span><i style="background:#ef4444"></i>Isla</span>
-        </div>
-        <div class="viewer-toolbar" id="viewer-toolbar" hidden>
-          <label class="heatmap-toggle">
-            <input type="checkbox" id="heatmap-toggle" checked />
-            Ver heatmap
-          </label>
-        </div>
-        <aside class="results-panel" id="results-panel" hidden aria-label="Resultados del análisis">
-          <button
-            class="results-panel__header"
-            id="results-toggle"
-            type="button"
-            aria-expanded="true"
-            aria-controls="results-panel-body"
-          >
-            <span>Resultados</span>
-            <span class="results-panel__chevron" aria-hidden="true">▾</span>
-          </button>
-          <div class="results-panel__body" id="results-panel-body">
-            <div class="results-pct" id="results-pct">—</div>
-            <div class="results-bars" id="results-bars"></div>
-            <div class="results-zones" id="results-zones"></div>
+
+      <div class="workspace" id="workspace" hidden>
+        <aside class="settings-pane" id="settings-panel" aria-label="Configuración de impresión"></aside>
+        <div class="viewer-host" id="viewer-host">
+          <div class="drop-overlay" aria-hidden="true">Suelta el archivo .3mf aquí</div>
+          <div class="loading-overlay" id="loading-overlay" hidden>
+            <span class="spinner" aria-hidden="true"></span>
+            <span>Cargando modelo…</span>
           </div>
-        </aside>
+          <div class="heatmap-legend" id="heatmap-legend" hidden>
+            <span><i style="background:#22c55e"></i>Seguro</span>
+            <span><i style="background:#eab308"></i>Aviso</span>
+            <span><i style="background:#f97316"></i>Crítico</span>
+            <span><i style="background:#ef4444"></i>Isla</span>
+          </div>
+          <div class="viewer-toolbar" id="viewer-toolbar" hidden>
+            <label class="heatmap-toggle">
+              <input type="checkbox" id="heatmap-toggle" checked />
+              Ver heatmap
+            </label>
+          </div>
+          <aside class="results-panel" id="results-panel" hidden aria-label="Resultados del análisis">
+            <button
+              class="results-panel__header"
+              id="results-toggle"
+              type="button"
+              aria-expanded="true"
+              aria-controls="results-panel-body"
+            >
+              <span>Resultados</span>
+              <span class="results-panel__chevron" aria-hidden="true">▾</span>
+            </button>
+            <div class="results-panel__body" id="results-panel-body">
+              <div class="results-pct" id="results-pct">—</div>
+              <div class="results-bars" id="results-bars"></div>
+              <div class="results-zones" id="results-zones"></div>
+            </div>
+          </aside>
+        </div>
       </div>
-      ${TABS.map(
-        (tab, i) => `
-        <section
-          class="tab-panel${i === 0 ? ' is-active' : ''}"
-          id="panel-${tab.id}"
-          role="tabpanel"
-          aria-labelledby="tab-${tab.id}"
-          data-panel="${tab.id}"
-          hidden
-        ></section>`,
-      ).join('')}
+
+      <section class="project-view" id="project-view" role="tabpanel" aria-labelledby="tab-project" hidden>
+        <div class="project-card">
+          <h2 class="project-card__title">Proyecto</h2>
+          <div class="project-row">
+            <label class="project-row__label" for="project-name">Nombre del proyecto</label>
+            <input class="project-input" id="project-name" type="text" autocomplete="off" />
+          </div>
+          <div class="project-row">
+            <label class="project-row__label" for="preset-select">Preset activo</label>
+            <select class="project-input" id="preset-select"></select>
+          </div>
+          <div class="project-actions">
+            <button class="btn btn--primary" id="export-preset" type="button">Exportar preset</button>
+            <button class="btn" id="reset-overrides" type="button">Resetear overrides</button>
+          </div>
+          <h3 class="project-card__subtitle">Preset resuelto</h3>
+          <dl class="resolved-list" id="resolved-list"></dl>
+        </div>
+      </section>
     </main>
 
     <footer class="app-footer">
@@ -118,27 +157,19 @@ function buildLayout(): string {
   `;
 }
 
-function setupTabs(root: HTMLElement): void {
-  const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>('.tab:not(:disabled)'));
-  const panels = Array.from(root.querySelectorAll<HTMLElement>('.tab-panel'));
+function readStored(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
 
-  const activate = (id: string) => {
-    for (const tab of tabs) {
-      const active = tab.dataset.tab === id;
-      tab.classList.toggle('is-active', active);
-      tab.setAttribute('aria-selected', active ? 'true' : 'false');
-    }
-    for (const panel of panels) {
-      const active = panel.dataset.panel === id;
-      panel.classList.toggle('is-active', active);
-      panel.hidden = !active;
-    }
-  };
-
-  for (const tab of tabs) {
-    tab.addEventListener('click', () => {
-      if (tab.dataset.tab) activate(tab.dataset.tab);
-    });
+function writeStored(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // sin almacenamiento: el valor solo vive en memoria
   }
 }
 
@@ -147,12 +178,15 @@ function init(): void {
   if (!app) return;
 
   app.innerHTML = buildLayout();
-  setupTabs(app);
 
   const galleryView = app.querySelector<HTMLElement>('#gallery-view')!;
+  const workspace = app.querySelector<HTMLElement>('#workspace')!;
+  const settingsContainer = app.querySelector<HTMLElement>('#settings-panel')!;
+  const projectView = app.querySelector<HTMLElement>('#project-view')!;
   const viewerHost = app.querySelector<HTMLElement>('#viewer-host')!;
   const loadingOverlay = app.querySelector<HTMLElement>('#loading-overlay')!;
   const openButton = app.querySelector<HTMLButtonElement>('#open-local')!;
+  const loadPresetButton = app.querySelector<HTMLButtonElement>('#load-preset')!;
   const backButton = app.querySelector<HTMLButtonElement>('#back-to-gallery')!;
   const analysisStatus = app.querySelector<HTMLElement>('#analysis-status')!;
   const legendEl = app.querySelector<HTMLElement>('#heatmap-legend')!;
@@ -164,6 +198,11 @@ function init(): void {
   const barsEl = app.querySelector<HTMLElement>('#results-bars')!;
   const zonesEl = app.querySelector<HTMLElement>('#results-zones')!;
   const heatmapToggle = app.querySelector<HTMLInputElement>('#heatmap-toggle')!;
+  const projectNameInput = app.querySelector<HTMLInputElement>('#project-name')!;
+  const presetSelect = app.querySelector<HTMLSelectElement>('#preset-select')!;
+  const exportPresetButton = app.querySelector<HTMLButtonElement>('#export-preset')!;
+  const resetOverridesButton = app.querySelector<HTMLButtonElement>('#reset-overrides')!;
+  const resolvedList = app.querySelector<HTMLDListElement>('#resolved-list')!;
 
   let viewer: Viewer | null = null;
   const analysis = new AnalysisClient();
@@ -171,6 +210,17 @@ function init(): void {
   let mergedParts: MergedGeometryPart[] = [];
   let lastResult: AnalysisResult | null = null;
   let heatmapEnabled = true;
+  let hasModel = false;
+  let currentGroup: THREE.Group | null = null;
+  let reanalysisTimer = 0;
+
+  // Estado de presets
+  let presets = new Map<string, Preset>();
+  let activePresetId = readStored(ACTIVE_PRESET_KEY) ?? DEFAULT_PRESET_ID;
+  if (!(PRESET_IDS as readonly string[]).includes(activePresetId)) activePresetId = DEFAULT_PRESET_ID;
+  let baseResolved: ResolvedPreset = {};
+  let overrides: PresetValues = {};
+  let resolved: ResolvedPreset = {};
 
   const setAnalysisStatus = (state: 'idle' | 'analyzing' | AnalysisResult) => {
     analysisStatus.classList.remove('is-ok', 'is-warn', 'is-bad');
@@ -244,11 +294,14 @@ function init(): void {
       })
       .join('');
 
+    const maxZones = 100;
+    const shownZones = result.zones.slice(0, maxZones);
+    const hiddenZones = result.zones.length - shownZones.length;
     zonesEl.innerHTML =
       result.zones.length === 0
         ? '<p class="zones-empty">Sin islas detectadas.</p>'
         : `<p class="zones-title">Zonas críticas (islas)</p>` +
-          result.zones
+          shownZones
             .map(
               (zone) => `
             <button class="zone-item" type="button" data-zone="${zone.id}">
@@ -257,7 +310,10 @@ function init(): void {
               <span class="zone-item__meta">centro (${zone.centroid.map((c) => c.toFixed(1)).join(', ')})</span>
             </button>`,
             )
-            .join('');
+            .join('') +
+          (hiddenZones > 0
+            ? `<p class="zones-empty">… y ${hiddenZones} zonas más.</p>`
+            : '');
 
     for (const button of Array.from(zonesEl.querySelectorAll<HTMLButtonElement>('.zone-item'))) {
       button.addEventListener('click', () => {
@@ -269,15 +325,22 @@ function init(): void {
     }
   };
 
+  const currentThresholds = () =>
+    presets.size > 0 ? presetThresholds(resolved) : DEFAULT_THRESHOLDS;
+
   const runAnalysis = (group: THREE.Group) => {
     const run = ++analysisRun;
+    // El heatmap sustituye la geometría por una copia no indexada; sin vértices
+    // compartidos la detección de islas daría un resultado distinto. Se restaura
+    // la geometría original antes de fusionar y se vuelve a aplicar al terminar.
+    clearHeatmap();
     const merged = mergeObjectGeometryWithParts(group);
     const geometry = merged.geometry;
     mergedParts = merged.parts;
     lastResult = null;
     setAnalysisStatus('analyzing');
     analysis
-      .analyze(geometry, DEFAULT_THRESHOLDS)
+      .analyze(geometry, currentThresholds())
       .then((result) => {
         geometry.dispose();
         if (run !== analysisRun) return;
@@ -293,6 +356,7 @@ function init(): void {
           breakdown: result.breakdown,
           zones: result.zones.length,
           totalArea: result.totalArea,
+          thresholds: currentThresholds(),
           durationMs: Number(result.durationMs.toFixed(1)),
         });
       })
@@ -305,6 +369,145 @@ function init(): void {
       });
   };
 
+  const scheduleReanalysis = () => {
+    window.clearTimeout(reanalysisTimer);
+    reanalysisTimer = window.setTimeout(() => {
+      if (currentGroup) runAnalysis(currentGroup);
+    }, REANALYSIS_DELAY_MS);
+  };
+
+  const renderProject = () => {
+    presetSelect.replaceChildren();
+    for (const preset of presets.values()) {
+      const option = document.createElement('option');
+      option.value = preset.id;
+      option.textContent = `${preset.name} (${preset.id})`;
+      presetSelect.appendChild(option);
+    }
+    presetSelect.value = activePresetId;
+    presetSelect.disabled = presets.size === 0;
+
+    resolvedList.replaceChildren();
+    const keys = Object.keys(resolved);
+    if (keys.length === 0) {
+      const dt = document.createElement('dt');
+      dt.textContent = 'Sin preset cargado.';
+      resolvedList.appendChild(dt);
+      return;
+    }
+    for (const field of ALL_FIELDS) {
+      if (!(field.id in resolved)) continue;
+      resolvedList.append(buildResolvedRow(field.id, field.labelEs, resolved[field.id]));
+    }
+    const shown = new Set(ALL_FIELDS.map((field) => field.id));
+    for (const key of keys) {
+      if (shown.has(key)) continue;
+      resolvedList.append(buildResolvedRow(key, key, resolved[key]));
+    }
+  };
+
+  const refreshPreset = () => {
+    if (presets.size === 0) return;
+    baseResolved = resolvePreset(activePresetId, presets);
+    overrides = loadOverrides(activePresetId);
+    resolved = applyOverrides(baseResolved, overrides);
+    settingsPanel.setValues(resolved);
+    renderProject();
+  };
+
+  const persistOverrides = () => {
+    saveOverrides(activePresetId, overrides);
+    resolved = applyOverrides(baseResolved, overrides);
+    settingsPanel.setValues(resolved);
+    renderProject();
+  };
+
+  const handleFieldChange = (field: PresetField, value: PresetValue) => {
+    overrides = { ...overrides, [field.id]: value };
+    persistOverrides();
+    if (field.affectsAnalysis) scheduleReanalysis();
+  };
+
+  const resetCurrentPreset = (message: string) => {
+    clearOverrides(activePresetId);
+    window.clearTimeout(reanalysisTimer);
+    refreshPreset();
+    if (currentGroup) runAnalysis(currentGroup);
+    showToast(message, 'success');
+  };
+
+  const switchPreset = (id: string) => {
+    if (!presets.has(id) || id === activePresetId) return;
+    activePresetId = id;
+    writeStored(ACTIVE_PRESET_KEY, id);
+    window.clearTimeout(reanalysisTimer);
+    refreshPreset();
+    if (currentGroup) runAnalysis(currentGroup);
+    showToast(`Preset activo: ${presets.get(id)?.name ?? id}`, 'success');
+  };
+
+  const exportPreset = () => {
+    const filename = `preset-${activePresetId}.json`;
+    const payload = JSON.stringify(
+      { id: activePresetId, exportedAt: new Date().toISOString(), ...resolved },
+      null,
+      2,
+    );
+    const url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`Preset exportado: ${filename}`, 'success');
+  };
+
+  const loadPresetFromText = (text: string): boolean => {
+    const parsed: unknown = JSON.parse(text);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+    const obj = parsed as Record<string, unknown>;
+    const rawValues =
+      obj.values && typeof obj.values === 'object' && !Array.isArray(obj.values)
+        ? (obj.values as Record<string, unknown>)
+        : obj;
+    const flat = flattenPresetValues(rawValues);
+    const known = new Map(ALL_FIELDS.map((field) => [field.id, field]));
+    const next: PresetValues = { ...overrides };
+    let count = 0;
+    let affects = false;
+    for (const [key, value] of Object.entries(flat)) {
+      const field = known.get(key);
+      if (!field) continue;
+      next[key] = value;
+      count++;
+      if (field.affectsAnalysis) affects = true;
+    }
+    if (count === 0) return false;
+    overrides = next;
+    persistOverrides();
+    if (affects) scheduleReanalysis();
+    return true;
+  };
+
+  const tabs = new Tabs({
+    root: app,
+    initial: 'prepare',
+    onChange: (tab: TabId) => {
+      const showWorkspace = hasModel && tab !== 'project';
+      workspace.hidden = !showWorkspace;
+      workspace.classList.toggle('is-preview', tab === 'preview');
+      projectView.hidden = tab !== 'project';
+    },
+  });
+
+  const settingsPanel = new SettingsPanel({
+    container: settingsContainer,
+    onChange: handleFieldChange,
+    onReset: () => resetCurrentPreset('Preset restablecido'),
+  });
+
   const ensureViewer = (): Viewer => {
     if (!viewer) viewer = new Viewer(viewerHost);
     return viewer;
@@ -312,9 +515,17 @@ function init(): void {
 
   const showView = (view: 'gallery' | 'viewer') => {
     const isGallery = view === 'gallery';
+    hasModel = !isGallery;
     galleryView.classList.toggle('is-hidden', !isGallery);
-    viewerHost.classList.toggle('is-hidden', isGallery);
     backButton.hidden = isGallery;
+    nowApplyTab();
+  };
+
+  const nowApplyTab = () => {
+    const tab = tabs.current;
+    workspace.hidden = !(hasModel && tab !== 'project');
+    workspace.classList.toggle('is-preview', tab === 'preview');
+    projectView.hidden = tab !== 'project';
   };
 
   const setLoading = (active: boolean) => {
@@ -328,6 +539,14 @@ function init(): void {
     if (returnToGallery) showView('gallery');
   };
 
+  const handleLoadedModel = (group: THREE.Group, v: Viewer) => {
+    currentGroup = group;
+    v.setObject(group);
+    if (tabs.current === 'project') tabs.activate('prepare');
+    runAnalysis(group);
+    showToast('Modelo cargado', 'success');
+  };
+
   const handleLocalFile = async (file: File) => {
     const v = ensureViewer();
     showView('viewer');
@@ -337,9 +556,7 @@ function init(): void {
     resetAnalysisUi();
     try {
       const group = await loadFromFile(file);
-      v.setObject(group);
-      runAnalysis(group);
-      showToast('Modelo cargado', 'success');
+      handleLoadedModel(group, v);
     } catch (error) {
       showLoadError(error);
     } finally {
@@ -360,9 +577,7 @@ function init(): void {
     resetAnalysisUi();
     try {
       const group = await loadFromUrl(joinUrl(BASE_URL, model.file));
-      v.setObject(group);
-      runAnalysis(group);
-      showToast('Modelo cargado', 'success');
+      handleLoadedModel(group, v);
     } catch (error) {
       showLoadError(error, true);
     } finally {
@@ -385,8 +600,36 @@ function init(): void {
     openModelPicker({ onFile: handleLocalFile, onInvalid: handleInvalid });
   });
 
+  loadPresetButton.addEventListener('click', () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.style.display = 'none';
+    input.addEventListener('change', () => {
+      const file = input.files?.[0];
+      input.remove();
+      if (!file) return;
+      file
+        .text()
+        .then((text) => {
+          const ok = loadPresetFromText(text);
+          showToast(
+            ok ? `Preset cargado desde ${file.name}` : 'El JSON no contiene campos de preset válidos',
+            ok ? 'success' : 'error',
+          );
+        })
+        .catch((error) => {
+          console.error('Error al cargar preset:', error);
+          showToast('No se pudo leer el preset: JSON no válido', 'error');
+        });
+    });
+    document.body.appendChild(input);
+    input.click();
+  });
+
   backButton.addEventListener('click', () => {
     analysisRun++;
+    window.clearTimeout(reanalysisTimer);
     setAnalysisStatus('idle');
     showView('gallery');
   });
@@ -400,13 +643,50 @@ function init(): void {
     panelEl.classList.toggle('is-collapsed', !open);
   });
 
+  projectNameInput.value = readStored(PROJECT_NAME_KEY) ?? '';
+  projectNameInput.addEventListener('input', () => {
+    writeStored(PROJECT_NAME_KEY, projectNameInput.value);
+  });
+
+  presetSelect.addEventListener('change', () => switchPreset(presetSelect.value));
+  exportPresetButton.addEventListener('click', exportPreset);
+  resetOverridesButton.addEventListener('click', () => resetCurrentPreset('Overrides reseteados'));
+
   window.addEventListener('beforeunload', () => {
+    window.clearTimeout(reanalysisTimer);
     analysis.dispose();
     viewer?.dispose();
   });
 
   showView('gallery');
   void gallery.load();
+
+  loadPresets(BASE_URL)
+    .then((loaded) => {
+      presets = loaded;
+      refreshPreset();
+    })
+    .catch((error) => {
+      console.error('No se pudieron cargar los presets:', error);
+      settingsPanel.showUnavailable('No se pudieron cargar los presets.');
+      showToast('No se pudieron cargar los presets', 'error');
+    });
+}
+
+function buildResolvedRow(key: string, label: string, value: PresetValue): DocumentFragment {
+  const fragment = document.createDocumentFragment();
+  const dt = document.createElement('dt');
+  dt.textContent = label;
+  const dd = document.createElement('dd');
+  const keySpan = document.createElement('span');
+  keySpan.className = 'resolved-key';
+  keySpan.textContent = `(${key})`;
+  const valueSpan = document.createElement('span');
+  valueSpan.className = 'resolved-value';
+  valueSpan.textContent = typeof value === 'boolean' ? (value ? 'sí' : 'no') : String(value);
+  dd.append(keySpan, valueSpan);
+  fragment.append(dt, dd);
+  return fragment;
 }
 
 init();

@@ -1,0 +1,10 @@
+{
+  "id": "pla_basic",
+  "name": "PLA básico",
+  "inherits": "a1mini",
+  "values": {
+    "filament_type": "PLA",
+    "nozzle_temperature": 210,
+    "bed_temperature": 60
+  }
+}
