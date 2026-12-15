@@ -103,6 +103,33 @@ a:hover {
   flex: 1;
 }
 
+.analysis-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-700);
+  font-size: 0.8125rem;
+  color: var(--text-300);
+  white-space: nowrap;
+}
+
+.analysis-status.is-ok {
+  color: var(--success);
+  border-color: var(--success);
+}
+
+.analysis-status.is-warn {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.analysis-status.is-bad {
+  color: var(--island);
+  border-color: var(--island);
+}
+
 /* Botones */
 .btn {
   display: inline-flex;

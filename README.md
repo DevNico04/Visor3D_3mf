@@ -13,6 +13,7 @@ npm install
 npm run dev      # servidor local en http://localhost:5173/Visor3D_3mf/
 npm run build    # typecheck + build de producción en dist/
 npm run preview  # sirve dist/
+npm test         # tests unitarios (Vitest)
 ```
 
 ## Añadir modelos al portfolio
@@ -41,7 +42,7 @@ URL esperada: <https://devnico04.github.io/Visor3D_3mf/>
 - [x] Fase 0 — Setup y despliegue
 - [x] Fase 1 — Visor 3D con carga local
 - [x] Fase 2 — Galería y `models.json`
-- [ ] Fase 3 — Análisis: ángulos (Worker)
+- [x] Fase 3 — Análisis: ángulos (Worker)
 - [ ] Fase 4 — Islas, scoring y mapa de calor
 - [ ] Fase 5 — Panel tipo Bambu Studio y presets
 - [ ] Fase 6 — Thumbnails con Playwright

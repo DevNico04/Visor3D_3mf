@@ -1,12 +1,15 @@
 import './app.css';
+import type * as THREE from 'three';
 import { Viewer } from './viewer/viewer';
 import { loadFromFile, loadFromUrl } from './viewer/loaders';
 import { openModelPicker, setupDragDrop } from './ui/drag-drop';
 import { Gallery, type ModelEntry } from './ui/gallery';
 import { showToast } from './ui/toast';
 import { joinUrl } from './utils/url';
+import { AnalysisClient, mergeObjectGeometry } from './analysis/client';
+import { DEFAULT_THRESHOLDS, type AnalysisResult } from './analysis/types';
 
-const APP_VERSION = '0.2.0';
+const APP_VERSION = '0.3.0';
 const REPO_URL = 'https://github.com/DevNico04/Visor3D_3mf';
 const BASE_URL = import.meta.env.BASE_URL;
 
@@ -33,6 +36,7 @@ function buildLayout(): string {
       </span>
       <button class="btn" id="back-to-gallery" type="button" hidden>← Volver a la galería</button>
       <span class="app-header__spacer"></span>
+      <span class="analysis-status" id="analysis-status" role="status" hidden></span>
       <button class="btn btn--primary" id="open-local" type="button">Abrir modelo local</button>
     </header>
 
@@ -116,8 +120,55 @@ function init(): void {
   const loadingOverlay = app.querySelector<HTMLElement>('#loading-overlay')!;
   const openButton = app.querySelector<HTMLButtonElement>('#open-local')!;
   const backButton = app.querySelector<HTMLButtonElement>('#back-to-gallery')!;
+  const analysisStatus = app.querySelector<HTMLElement>('#analysis-status')!;
 
   let viewer: Viewer | null = null;
+  const analysis = new AnalysisClient();
+  let analysisRun = 0;
+
+  const setAnalysisStatus = (state: 'idle' | 'analyzing' | AnalysisResult) => {
+    analysisStatus.classList.remove('is-ok', 'is-warn', 'is-bad');
+    if (state === 'idle') {
+      analysisStatus.hidden = true;
+      analysisStatus.textContent = '';
+      return;
+    }
+    analysisStatus.hidden = false;
+    if (state === 'analyzing') {
+      analysisStatus.textContent = 'Analizando…';
+      return;
+    }
+    const pct = state.successPct;
+    analysisStatus.textContent = `Acierto: ${pct.toFixed(1)} %`;
+    analysisStatus.title = `Acierto de impresión: ${pct.toFixed(1)} %`;
+    analysisStatus.classList.add(pct > 90 ? 'is-ok' : pct >= 70 ? 'is-warn' : 'is-bad');
+  };
+
+  const runAnalysis = (group: THREE.Group) => {
+    const run = ++analysisRun;
+    const geometry = mergeObjectGeometry(group);
+    setAnalysisStatus('analyzing');
+    analysis
+      .analyze(geometry, DEFAULT_THRESHOLDS)
+      .then((result) => {
+        geometry.dispose();
+        if (run !== analysisRun) return;
+        setAnalysisStatus(result);
+        console.log('[análisis] acierto', {
+          successPct: Number(result.successPct.toFixed(2)),
+          breakdown: result.breakdown,
+          totalArea: result.totalArea,
+          durationMs: Number(result.durationMs.toFixed(1)),
+        });
+      })
+      .catch((error) => {
+        geometry.dispose();
+        if (run !== analysisRun) return;
+        setAnalysisStatus('idle');
+        console.error('[análisis] falló:', error);
+        showToast('El análisis falló', 'error');
+      });
+  };
 
   const ensureViewer = (): Viewer => {
     if (!viewer) viewer = new Viewer(viewerHost);
@@ -146,9 +197,12 @@ function init(): void {
     const v = ensureViewer();
     showView('viewer');
     setLoading(true);
+    setAnalysisStatus('idle');
+    analysisRun++;
     try {
       const group = await loadFromFile(file);
       v.setObject(group);
+      runAnalysis(group);
       showToast('Modelo cargado', 'success');
     } catch (error) {
       showLoadError(error);
@@ -165,9 +219,12 @@ function init(): void {
     const v = ensureViewer();
     showView('viewer');
     setLoading(true);
+    setAnalysisStatus('idle');
+    analysisRun++;
     try {
       const group = await loadFromUrl(joinUrl(BASE_URL, model.file));
       v.setObject(group);
+      runAnalysis(group);
       showToast('Modelo cargado', 'success');
     } catch (error) {
       showLoadError(error, true);
@@ -192,10 +249,15 @@ function init(): void {
   });
 
   backButton.addEventListener('click', () => {
+    analysisRun++;
+    setAnalysisStatus('idle');
     showView('gallery');
   });
 
-  window.addEventListener('beforeunload', () => viewer?.dispose());
+  window.addEventListener('beforeunload', () => {
+    analysis.dispose();
+    viewer?.dispose();
+  });
 
   showView('gallery');
   void gallery.load();
