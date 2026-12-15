@@ -1,0 +1,42 @@
+name: Update models.json
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'public/models/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-models
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Generate models.json
+        run: node scripts/generate-models-json.mjs
+
+      - name: Commit models.json if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/models.json
+          if git diff --cached --quiet; then
+            echo "models.json sin cambios"
+          else
+            git commit -m "chore: actualizar models.json"
+            git push
+          fi

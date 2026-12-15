@@ -1,11 +1,14 @@
 import './app.css';
 import { Viewer } from './viewer/viewer';
-import { loadFromFile } from './viewer/loaders';
+import { loadFromFile, loadFromUrl } from './viewer/loaders';
 import { openModelPicker, setupDragDrop } from './ui/drag-drop';
+import { Gallery, type ModelEntry } from './ui/gallery';
 import { showToast } from './ui/toast';
+import { joinUrl } from './utils/url';
 
-const APP_VERSION = '0.1.0';
+const APP_VERSION = '0.2.0';
 const REPO_URL = 'https://github.com/DevNico04/Visor3D_3mf';
+const BASE_URL = import.meta.env.BASE_URL;
 
 interface TabDef {
   id: string;
@@ -28,6 +31,7 @@ function buildLayout(): string {
         <span class="app-brand__mark" aria-hidden="true"></span>
         Visor3D_3mf
       </span>
+      <button class="btn" id="back-to-gallery" type="button" hidden>← Volver a la galería</button>
       <span class="app-header__spacer"></span>
       <button class="btn btn--primary" id="open-local" type="button">Abrir modelo local</button>
     </header>
@@ -48,7 +52,8 @@ function buildLayout(): string {
     </nav>
 
     <main class="app-main">
-      <div class="viewer-host" id="viewer-host">
+      <section class="gallery-view" id="gallery-view" aria-label="Galería de modelos"></section>
+      <div class="viewer-host is-hidden" id="viewer-host">
         <div class="drop-overlay" aria-hidden="true">Suelta el archivo .3mf aquí</div>
         <div class="loading-overlay" id="loading-overlay" hidden>
           <span class="spinner" aria-hidden="true"></span>
@@ -78,7 +83,6 @@ function buildLayout(): string {
 function setupTabs(root: HTMLElement): void {
   const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>('.tab:not(:disabled)'));
   const panels = Array.from(root.querySelectorAll<HTMLElement>('.tab-panel'));
-  const viewerHost = root.querySelector<HTMLElement>('#viewer-host');
 
   const activate = (id: string) => {
     for (const tab of tabs) {
@@ -91,8 +95,6 @@ function setupTabs(root: HTMLElement): void {
       panel.classList.toggle('is-active', active);
       panel.hidden = !active;
     }
-    // En Fase 1 el canvas está siempre visible; las vistas llegan en fases posteriores.
-    if (viewerHost) viewerHost.classList.remove('is-hidden');
   };
 
   for (const tab of tabs) {
@@ -109,24 +111,49 @@ function init(): void {
   app.innerHTML = buildLayout();
   setupTabs(app);
 
+  const galleryView = app.querySelector<HTMLElement>('#gallery-view')!;
   const viewerHost = app.querySelector<HTMLElement>('#viewer-host')!;
   const loadingOverlay = app.querySelector<HTMLElement>('#loading-overlay')!;
   const openButton = app.querySelector<HTMLButtonElement>('#open-local')!;
+  const backButton = app.querySelector<HTMLButtonElement>('#back-to-gallery')!;
 
-  const viewer = new Viewer(viewerHost);
+  let viewer: Viewer | null = null;
 
-  const handleFile = async (file: File) => {
-    loadingOverlay.hidden = false;
+  const ensureViewer = (): Viewer => {
+    if (!viewer) viewer = new Viewer(viewerHost);
+    return viewer;
+  };
+
+  const showView = (view: 'gallery' | 'viewer') => {
+    const isGallery = view === 'gallery';
+    galleryView.classList.toggle('is-hidden', !isGallery);
+    viewerHost.classList.toggle('is-hidden', isGallery);
+    backButton.hidden = isGallery;
+  };
+
+  const setLoading = (active: boolean) => {
+    loadingOverlay.hidden = !active;
+  };
+
+  const showLoadError = (error: unknown, returnToGallery = false) => {
+    console.error('Error al cargar el modelo:', error);
+    const detail = error instanceof Error ? error.message : String(error);
+    showToast(`No se pudo cargar el modelo: ${detail}`, 'error');
+    if (returnToGallery) showView('gallery');
+  };
+
+  const handleLocalFile = async (file: File) => {
+    const v = ensureViewer();
+    showView('viewer');
+    setLoading(true);
     try {
       const group = await loadFromFile(file);
-      viewer.setObject(group);
+      v.setObject(group);
       showToast('Modelo cargado', 'success');
     } catch (error) {
-      console.error('Error al cargar el modelo:', error);
-      const detail = error instanceof Error ? error.message : String(error);
-      showToast(`No se pudo cargar el modelo: ${detail}`, 'error');
+      showLoadError(error);
     } finally {
-      loadingOverlay.hidden = true;
+      setLoading(false);
     }
   };
 
@@ -134,13 +161,44 @@ function init(): void {
     showToast(`Formato no soportado: ${file.name}. Usa un archivo .3mf`, 'error');
   };
 
-  setupDragDrop({ element: viewerHost, onFile: handleFile, onInvalid: handleInvalid });
+  const openGalleryModel = async (model: ModelEntry) => {
+    const v = ensureViewer();
+    showView('viewer');
+    setLoading(true);
+    try {
+      const group = await loadFromUrl(joinUrl(BASE_URL, model.file));
+      v.setObject(group);
+      showToast('Modelo cargado', 'success');
+    } catch (error) {
+      showLoadError(error, true);
+    } finally {
+      setLoading(false);
+    }
+  };
 
-  openButton.addEventListener('click', () => {
-    openModelPicker({ onFile: handleFile, onInvalid: handleInvalid });
+  setupDragDrop({ element: viewerHost, onFile: handleLocalFile, onInvalid: handleInvalid });
+  setupDragDrop({ element: galleryView, onFile: handleLocalFile, onInvalid: handleInvalid });
+
+  const gallery = new Gallery({
+    container: galleryView,
+    baseUrl: BASE_URL,
+    onOpen: (model) => {
+      void openGalleryModel(model);
+    },
   });
 
-  window.addEventListener('beforeunload', () => viewer.dispose());
+  openButton.addEventListener('click', () => {
+    openModelPicker({ onFile: handleLocalFile, onInvalid: handleInvalid });
+  });
+
+  backButton.addEventListener('click', () => {
+    showView('gallery');
+  });
+
+  window.addEventListener('beforeunload', () => viewer?.dispose());
+
+  showView('gallery');
+  void gallery.load();
 }
 
 init();
