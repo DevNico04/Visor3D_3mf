@@ -14,6 +14,20 @@ export class Viewer {
   private current: THREE.Object3D | null = null;
   private rafId = 0;
   private disposed = false;
+  private cameraAnim: {
+    fromPos: THREE.Vector3;
+    toPos: THREE.Vector3;
+    fromTarget: THREE.Vector3;
+    toTarget: THREE.Vector3;
+    start: number;
+    duration: number;
+  } | null = null;
+  private pulseAnim: {
+    start: number;
+    duration: number;
+    center: THREE.Vector3;
+    basePos: THREE.Vector3;
+  } | null = null;
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -43,6 +57,7 @@ export class Viewer {
     const loop = () => {
       if (this.disposed) return;
       this.rafId = requestAnimationFrame(loop);
+      this.updateAnimations(performance.now());
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
     };
@@ -56,8 +71,66 @@ export class Viewer {
       disposeObject3D(this.current);
     }
     this.current = object3D;
+    this.cameraAnim = null;
+    this.pulseAnim = null;
     this.scene.add(object3D);
     this.frameObject(object3D);
+  }
+
+  /** Anima la cámara y el punto de mira hasta point (centroide de una zona). */
+  focusOn(point: THREE.Vector3, durationMs = 500): void {
+    const toTarget = point.clone();
+    const dir = this.camera.position.clone().sub(this.controls.target);
+    if (dir.lengthSq() < 1e-9) dir.set(1, 0.8, 1);
+    const distance = Math.max(dir.length() * 0.75, 1);
+    dir.normalize();
+    const toPos = toTarget.clone().addScaledVector(dir, distance);
+    this.cameraAnim = {
+      fromPos: this.camera.position.clone(),
+      toPos,
+      fromTarget: this.controls.target.clone(),
+      toTarget,
+      start: performance.now(),
+      duration: durationMs,
+    };
+  }
+
+  /** Resalta el modelo temporalmente: escala 1.1 alrededor de su centro y vuelve. */
+  pulseCurrent(durationMs = 450): void {
+    if (!this.current) return;
+    const box = new THREE.Box3().setFromObject(this.current);
+    if (box.isEmpty()) return;
+    this.pulseAnim = {
+      start: performance.now(),
+      duration: durationMs,
+      center: box.getCenter(new THREE.Vector3()),
+      basePos: this.current.position.clone(),
+    };
+  }
+
+  private updateAnimations(now: number): void {
+    if (this.cameraAnim) {
+      const anim = this.cameraAnim;
+      const t = Math.min(Math.max((now - anim.start) / anim.duration, 0), 1);
+      const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      this.camera.position.lerpVectors(anim.fromPos, anim.toPos, ease);
+      this.controls.target.lerpVectors(anim.fromTarget, anim.toTarget, ease);
+      if (t >= 1) this.cameraAnim = null;
+    }
+    if (this.pulseAnim && this.current) {
+      const anim = this.pulseAnim;
+      const t = Math.min(Math.max((now - anim.start) / anim.duration, 0), 1);
+      const scale = 1 + 0.1 * Math.sin(Math.PI * t);
+      this.current.scale.setScalar(scale);
+      this.current.position
+        .copy(anim.basePos)
+        .addScaledVector(anim.center.clone().sub(anim.basePos), 1 - scale);
+      if (t >= 1) {
+        this.current.scale.setScalar(1);
+        this.current.position.copy(anim.basePos);
+        this.pulseAnim = null;
+      }
+    }
   }
 
   /** Ajusta cámara y controls.target al Box3 del objeto. */
@@ -99,6 +172,8 @@ export class Viewer {
     if (this.disposed) return;
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
+    this.cameraAnim = null;
+    this.pulseAnim = null;
     this.resizeObserver.disconnect();
     this.controls.dispose();
     if (this.current) {

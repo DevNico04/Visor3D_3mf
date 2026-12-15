@@ -1,15 +1,20 @@
 import './app.css';
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { Viewer } from './viewer/viewer';
 import { loadFromFile, loadFromUrl } from './viewer/loaders';
+import { applyHeatmap, removeHeatmap, HEATMAP_PALETTE } from './viewer/heatmap';
 import { openModelPicker, setupDragDrop } from './ui/drag-drop';
 import { Gallery, type ModelEntry } from './ui/gallery';
 import { showToast } from './ui/toast';
 import { joinUrl } from './utils/url';
-import { AnalysisClient, mergeObjectGeometry } from './analysis/client';
+import {
+  AnalysisClient,
+  mergeObjectGeometryWithParts,
+  type MergedGeometryPart,
+} from './analysis/client';
 import { DEFAULT_THRESHOLDS, type AnalysisResult } from './analysis/types';
 
-const APP_VERSION = '0.3.0';
+const APP_VERSION = '0.4.0';
 const REPO_URL = 'https://github.com/DevNico04/Visor3D_3mf';
 const BASE_URL = import.meta.env.BASE_URL;
 
@@ -63,6 +68,35 @@ function buildLayout(): string {
           <span class="spinner" aria-hidden="true"></span>
           <span>Cargando modelo…</span>
         </div>
+        <div class="heatmap-legend" id="heatmap-legend" hidden>
+          <span><i style="background:#22c55e"></i>Seguro</span>
+          <span><i style="background:#eab308"></i>Aviso</span>
+          <span><i style="background:#f97316"></i>Crítico</span>
+          <span><i style="background:#ef4444"></i>Isla</span>
+        </div>
+        <div class="viewer-toolbar" id="viewer-toolbar" hidden>
+          <label class="heatmap-toggle">
+            <input type="checkbox" id="heatmap-toggle" checked />
+            Ver heatmap
+          </label>
+        </div>
+        <aside class="results-panel" id="results-panel" hidden aria-label="Resultados del análisis">
+          <button
+            class="results-panel__header"
+            id="results-toggle"
+            type="button"
+            aria-expanded="true"
+            aria-controls="results-panel-body"
+          >
+            <span>Resultados</span>
+            <span class="results-panel__chevron" aria-hidden="true">▾</span>
+          </button>
+          <div class="results-panel__body" id="results-panel-body">
+            <div class="results-pct" id="results-pct">—</div>
+            <div class="results-bars" id="results-bars"></div>
+            <div class="results-zones" id="results-zones"></div>
+          </div>
+        </aside>
       </div>
       ${TABS.map(
         (tab, i) => `
@@ -121,10 +155,22 @@ function init(): void {
   const openButton = app.querySelector<HTMLButtonElement>('#open-local')!;
   const backButton = app.querySelector<HTMLButtonElement>('#back-to-gallery')!;
   const analysisStatus = app.querySelector<HTMLElement>('#analysis-status')!;
+  const legendEl = app.querySelector<HTMLElement>('#heatmap-legend')!;
+  const toolbarEl = app.querySelector<HTMLElement>('#viewer-toolbar')!;
+  const panelEl = app.querySelector<HTMLElement>('#results-panel')!;
+  const panelToggle = app.querySelector<HTMLButtonElement>('#results-toggle')!;
+  const panelBody = app.querySelector<HTMLElement>('#results-panel-body')!;
+  const pctEl = app.querySelector<HTMLElement>('#results-pct')!;
+  const barsEl = app.querySelector<HTMLElement>('#results-bars')!;
+  const zonesEl = app.querySelector<HTMLElement>('#results-zones')!;
+  const heatmapToggle = app.querySelector<HTMLInputElement>('#heatmap-toggle')!;
 
   let viewer: Viewer | null = null;
   const analysis = new AnalysisClient();
   let analysisRun = 0;
+  let mergedParts: MergedGeometryPart[] = [];
+  let lastResult: AnalysisResult | null = null;
+  let heatmapEnabled = true;
 
   const setAnalysisStatus = (state: 'idle' | 'analyzing' | AnalysisResult) => {
     analysisStatus.classList.remove('is-ok', 'is-warn', 'is-bad');
@@ -144,19 +190,108 @@ function init(): void {
     analysisStatus.classList.add(pct > 90 ? 'is-ok' : pct >= 70 ? 'is-warn' : 'is-bad');
   };
 
+  const clearHeatmap = () => {
+    for (const part of mergedParts) removeHeatmap(part.mesh);
+  };
+
+  const applyHeatmapToModel = (result: AnalysisResult) => {
+    for (const part of mergedParts) {
+      const slice = result.faceSeverity.subarray(part.faceStart, part.faceStart + part.faceCount);
+      applyHeatmap(part.mesh, slice, HEATMAP_PALETTE);
+    }
+  };
+
+  const setHeatmapVisible = (visible: boolean) => {
+    heatmapEnabled = visible;
+    heatmapToggle.checked = visible;
+    if (!lastResult) return;
+    if (visible) applyHeatmapToModel(lastResult);
+    else clearHeatmap();
+  };
+
+  const resetAnalysisUi = () => {
+    clearHeatmap();
+    mergedParts = [];
+    lastResult = null;
+    legendEl.hidden = true;
+    toolbarEl.hidden = true;
+    panelEl.hidden = true;
+  };
+
+  const renderResults = (result: AnalysisResult) => {
+    const pctClass = result.successPct > 90 ? 'is-ok' : result.successPct >= 70 ? 'is-warn' : 'is-bad';
+    pctEl.textContent = `${result.successPct.toFixed(1)} %`;
+    pctEl.className = `results-pct ${pctClass}`;
+    pctEl.title = 'Porcentaje de acierto de impresión';
+
+    const rows: Array<[string, number, string]> = [
+      ['Seguro', result.breakdown.safePct, '#22c55e'],
+      ['Aviso', result.breakdown.warnPct, '#eab308'],
+      ['Crítico', result.breakdown.criticalPct, '#f97316'],
+      ['Isla', result.breakdown.islandPct, '#ef4444'],
+    ];
+    barsEl.innerHTML = rows
+      .map(([label, value, color]) => {
+        const width = Math.max(0, Math.min(100, value));
+        return `
+          <div class="bar-row">
+            <span class="bar-row__label">${label}</span>
+            <span class="bar-row__track">
+              <span class="bar-row__fill" style="width:${width.toFixed(1)}%;background:${color}"></span>
+            </span>
+            <span class="bar-row__value">${value.toFixed(1)} %</span>
+          </div>`;
+      })
+      .join('');
+
+    zonesEl.innerHTML =
+      result.zones.length === 0
+        ? '<p class="zones-empty">Sin islas detectadas.</p>'
+        : `<p class="zones-title">Zonas críticas (islas)</p>` +
+          result.zones
+            .map(
+              (zone) => `
+            <button class="zone-item" type="button" data-zone="${zone.id}">
+              <span class="zone-item__id">Zona ${zone.id + 1}</span>
+              <span class="zone-item__meta">${zone.area.toFixed(1)} mm² · ${zone.faceCount} caras</span>
+              <span class="zone-item__meta">centro (${zone.centroid.map((c) => c.toFixed(1)).join(', ')})</span>
+            </button>`,
+            )
+            .join('');
+
+    for (const button of Array.from(zonesEl.querySelectorAll<HTMLButtonElement>('.zone-item'))) {
+      button.addEventListener('click', () => {
+        const zone = result.zones[Number(button.dataset.zone)];
+        if (!zone || !viewer) return;
+        viewer.focusOn(new THREE.Vector3(zone.centroid[0], zone.centroid[1], zone.centroid[2]));
+        viewer.pulseCurrent();
+      });
+    }
+  };
+
   const runAnalysis = (group: THREE.Group) => {
     const run = ++analysisRun;
-    const geometry = mergeObjectGeometry(group);
+    const merged = mergeObjectGeometryWithParts(group);
+    const geometry = merged.geometry;
+    mergedParts = merged.parts;
+    lastResult = null;
     setAnalysisStatus('analyzing');
     analysis
       .analyze(geometry, DEFAULT_THRESHOLDS)
       .then((result) => {
         geometry.dispose();
         if (run !== analysisRun) return;
+        lastResult = result;
         setAnalysisStatus(result);
+        if (heatmapEnabled) applyHeatmapToModel(result);
+        legendEl.hidden = false;
+        toolbarEl.hidden = false;
+        panelEl.hidden = false;
+        renderResults(result);
         console.log('[análisis] acierto', {
           successPct: Number(result.successPct.toFixed(2)),
           breakdown: result.breakdown,
+          zones: result.zones.length,
           totalArea: result.totalArea,
           durationMs: Number(result.durationMs.toFixed(1)),
         });
@@ -199,6 +334,7 @@ function init(): void {
     setLoading(true);
     setAnalysisStatus('idle');
     analysisRun++;
+    resetAnalysisUi();
     try {
       const group = await loadFromFile(file);
       v.setObject(group);
@@ -221,6 +357,7 @@ function init(): void {
     setLoading(true);
     setAnalysisStatus('idle');
     analysisRun++;
+    resetAnalysisUi();
     try {
       const group = await loadFromUrl(joinUrl(BASE_URL, model.file));
       v.setObject(group);
@@ -252,6 +389,15 @@ function init(): void {
     analysisRun++;
     setAnalysisStatus('idle');
     showView('gallery');
+  });
+
+  heatmapToggle.addEventListener('change', () => setHeatmapVisible(heatmapToggle.checked));
+
+  panelToggle.addEventListener('click', () => {
+    const open = panelBody.hidden;
+    panelBody.hidden = !open;
+    panelToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    panelEl.classList.toggle('is-collapsed', !open);
   });
 
   window.addEventListener('beforeunload', () => {

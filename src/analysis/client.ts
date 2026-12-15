@@ -44,11 +44,22 @@ export function extractGeometryArrays(geometry: THREE.BufferGeometry): {
   return { positions, indices };
 }
 
+export interface MergedGeometryPart {
+  mesh: THREE.Mesh;
+  /** Índice del primer triángulo de este mesh en la geometría fusionada. */
+  faceStart: number;
+  faceCount: number;
+}
+
 /**
  * Fusiona todos los Mesh del grupo en una sola geometría en coordenadas de
- * mundo (aplicando matrixWorld), lista para analizar.
+ * mundo (aplicando matrixWorld), lista para analizar. Devuelve también el
+ * rango de caras de cada mesh para poder aplicar el heatmap por mesh.
  */
-export function mergeObjectGeometry(root: THREE.Object3D): THREE.BufferGeometry {
+export function mergeObjectGeometryWithParts(root: THREE.Object3D): {
+  geometry: THREE.BufferGeometry;
+  parts: MergedGeometryPart[];
+} {
   root.updateWorldMatrix(true, true);
 
   const parts: Array<{
@@ -72,6 +83,7 @@ export function mergeObjectGeometry(root: THREE.Object3D): THREE.BufferGeometry 
 
   const positions = new Float32Array(vertexCount * 3);
   const indices = new Uint32Array(indexCount);
+  const mergedParts: MergedGeometryPart[] = [];
   const v = new THREE.Vector3();
   let vertexOffset = 0;
   let indexOffset = 0;
@@ -90,6 +102,7 @@ export function mergeObjectGeometry(root: THREE.Object3D): THREE.BufferGeometry 
     } else {
       for (let i = 0; i < count; i++) indices[indexOffset + i] = base + i;
     }
+    mergedParts.push({ mesh, faceStart: indexOffset / 3, faceCount: Math.floor(count / 3) });
     vertexOffset += pos.count;
     indexOffset += count;
   }
@@ -97,7 +110,12 @@ export function mergeObjectGeometry(root: THREE.Object3D): THREE.BufferGeometry 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-  return geometry;
+  return { geometry, parts: mergedParts };
+}
+
+/** Igual que mergeObjectGeometryWithParts, solo que devuelve la geometría. */
+export function mergeObjectGeometry(root: THREE.Object3D): THREE.BufferGeometry {
+  return mergeObjectGeometryWithParts(root).geometry;
 }
 
 /** Cliente del Worker de análisis: reutiliza un Worker persistente y encola. */

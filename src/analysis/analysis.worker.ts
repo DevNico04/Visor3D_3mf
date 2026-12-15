@@ -1,4 +1,5 @@
 import { computeNormalsAndSeverity } from './angles';
+import { computeBaseZ, detectIslands } from './islands';
 import { computeSuccess } from './scoring';
 import type { AnalysisResult, WorkerRequest, WorkerResponse } from './types';
 
@@ -18,12 +19,14 @@ ctx.onmessage = (event: MessageEvent<WorkerRequest>) => {
       indices,
       thresholds,
     );
+    const baseZ = computeBaseZ(positions);
+    const { zones } = detectIslands(positions, indices, faceSeverity, baseZ, thresholds);
     const { successPct, breakdown } = computeSuccess(faceAreas, faceSeverity);
     const result: AnalysisResult = {
       successPct,
       breakdown,
       faceSeverity,
-      zones: [],
+      zones,
       totalArea,
       durationMs: performance.now() - start,
     };
