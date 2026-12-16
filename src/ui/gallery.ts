@@ -25,6 +25,8 @@ export interface GalleryOptions {
 const CUBE_SVG =
   '<svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path d="M12 2.5 3.5 7.2v9.6L12 21.5l8.5-4.7V7.2z"/><path d="M3.5 7.2 12 12l8.5-4.8M12 12v9.5"/></svg>';
 
+const SKELETON_COUNT = 8;
+
 export class Gallery {
   private readonly container: HTMLElement;
   private readonly baseUrl: string;
@@ -36,8 +38,12 @@ export class Gallery {
     this.onOpen = onOpen;
   }
 
-  async load(): Promise<void> {
+  /** Carga models.json y devuelve la lista de modelos (vacía si falla o no hay). */
+  async load(): Promise<ModelEntry[]> {
     this.container.classList.remove('gallery-view--empty');
+    this.renderSkeletons();
+    this.container.setAttribute('aria-busy', 'true');
+
     let data: ModelsJson | null = null;
     try {
       const response = await fetch(joinUrl(this.baseUrl, 'models.json'), { cache: 'no-store' });
@@ -49,13 +55,66 @@ export class Gallery {
       }
     } catch (error) {
       console.warn('No se pudo cargar models.json:', error);
+    } finally {
+      this.container.removeAttribute('aria-busy');
     }
 
-    if (!data || data.models.length === 0) {
+    if (!data) {
+      this.renderError(
+        'No se encontró la galería de modelos (models.json). Comprueba tu conexión o vuelve a intentarlo.',
+      );
+      return [];
+    }
+    if (data.models.length === 0) {
       this.renderEmpty();
-      return;
+      return [];
     }
     this.renderModels(data.models);
+    return data.models;
+  }
+
+  private renderSkeletons(): void {
+    this.container.replaceChildren();
+    const grid = document.createElement('div');
+    grid.className = 'gallery-grid';
+    grid.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < SKELETON_COUNT; i++) {
+      const card = document.createElement('div');
+      card.className = 'skeleton-card';
+      const media = document.createElement('div');
+      media.className = 'skeleton skeleton-card__media';
+      const body = document.createElement('div');
+      body.className = 'skeleton-card__body';
+      const lineA = document.createElement('span');
+      lineA.className = 'skeleton skeleton-card__line';
+      const lineB = document.createElement('span');
+      lineB.className = 'skeleton skeleton-card__line skeleton-card__line--short';
+      body.append(lineA, lineB);
+      card.append(media, body);
+      grid.appendChild(card);
+    }
+    const status = document.createElement('p');
+    status.className = 'sr-only';
+    status.textContent = 'Cargando galería…';
+    this.container.append(grid, status);
+  }
+
+  private renderError(message: string): void {
+    this.container.replaceChildren();
+    this.container.classList.add('gallery-view--empty');
+    const box = document.createElement('div');
+    box.className = 'gallery-empty';
+    const text = document.createElement('p');
+    text.textContent = message;
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'btn btn--primary gallery-retry';
+    retry.textContent = 'Reintentar';
+    retry.addEventListener('click', () => {
+      void this.load();
+    });
+    box.append(text, retry);
+    this.container.appendChild(box);
   }
 
   private renderEmpty(): void {
@@ -85,7 +144,6 @@ export class Gallery {
     card.type = 'button';
     card.className = 'model-card';
     card.dataset.modelId = model.id;
-    card.setAttribute('aria-label', `Abrir ${model.name}`);
 
     const media = document.createElement('div');
     media.className = 'model-card__media';

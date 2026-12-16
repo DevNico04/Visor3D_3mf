@@ -36,11 +36,13 @@ import {
   type ResolvedPreset,
 } from './presets/schema';
 
-const APP_VERSION = '0.6.0';
+const APP_VERSION = '0.7.0';
 const REPO_URL = 'https://github.com/DevNico04/Visor3D_3mf';
 const BASE_URL = import.meta.env.BASE_URL;
 const ACTIVE_PRESET_KEY = 'visor3d:activePreset';
 const PROJECT_NAME_KEY = 'visor3d:projectName';
+const LAST_TAB_KEY = 'visor3d:lastTab';
+const LAST_MODEL_KEY = 'visor3d:lastModel';
 const REANALYSIS_DELAY_MS = 300;
 
 interface TabDef {
@@ -89,13 +91,25 @@ function buildLayout(): string {
     <main class="app-main">
       <section class="gallery-view" id="gallery-view" aria-label="Galería de modelos"></section>
 
-      <div class="workspace" id="workspace" hidden>
+      <div class="workspace" id="workspace" role="tabpanel" aria-labelledby="tab-prepare" hidden>
         <aside class="settings-pane" id="settings-panel" aria-label="Configuración de impresión"></aside>
         <div class="viewer-host" id="viewer-host">
           <div class="drop-overlay" aria-hidden="true">Suelta el archivo .3mf aquí</div>
-          <div class="loading-overlay" id="loading-overlay" hidden>
+          <div class="loading-overlay" id="loading-overlay" role="status" aria-live="polite" hidden>
             <span class="spinner" aria-hidden="true"></span>
             <span>Cargando modelo…</span>
+            <div
+              class="loading-progress"
+              id="loading-progress"
+              role="progressbar"
+              aria-label="Progreso de carga del modelo"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+              hidden
+            >
+              <span class="loading-progress__fill" id="loading-progress-fill"></span>
+            </div>
           </div>
           <div class="heatmap-legend" id="heatmap-legend" hidden>
             <span><i style="background:#22c55e"></i>Seguro</span>
@@ -185,6 +199,8 @@ function init(): void {
   const projectView = app.querySelector<HTMLElement>('#project-view')!;
   const viewerHost = app.querySelector<HTMLElement>('#viewer-host')!;
   const loadingOverlay = app.querySelector<HTMLElement>('#loading-overlay')!;
+  const loadingProgress = app.querySelector<HTMLElement>('#loading-progress')!;
+  const loadingProgressFill = app.querySelector<HTMLElement>('#loading-progress-fill')!;
   const openButton = app.querySelector<HTMLButtonElement>('#open-local')!;
   const loadPresetButton = app.querySelector<HTMLButtonElement>('#load-preset')!;
   const backButton = app.querySelector<HTMLButtonElement>('#back-to-gallery')!;
@@ -491,13 +507,19 @@ function init(): void {
     return true;
   };
 
+  const VALID_TABS: readonly TabId[] = ['prepare', 'preview', 'project'];
+  const storedTab = readStored(LAST_TAB_KEY) as TabId | null;
+  const initialTab: TabId = storedTab && VALID_TABS.includes(storedTab) ? storedTab : 'prepare';
+
   const tabs = new Tabs({
     root: app,
-    initial: 'prepare',
+    initial: initialTab,
     onChange: (tab: TabId) => {
+      writeStored(LAST_TAB_KEY, tab);
       const showWorkspace = hasModel && tab !== 'project';
       workspace.hidden = !showWorkspace;
       workspace.classList.toggle('is-preview', tab === 'preview');
+      workspace.setAttribute('aria-labelledby', `tab-${tab}`);
       projectView.hidden = tab !== 'project';
     },
   });
@@ -525,11 +547,26 @@ function init(): void {
     const tab = tabs.current;
     workspace.hidden = !(hasModel && tab !== 'project');
     workspace.classList.toggle('is-preview', tab === 'preview');
+    workspace.setAttribute('aria-labelledby', `tab-${tab}`);
     projectView.hidden = tab !== 'project';
+  };
+
+  const setLoadingProgress = (ratio: number | null) => {
+    if (ratio === null) {
+      loadingProgress.hidden = true;
+      loadingProgressFill.style.width = '0%';
+      loadingProgress.setAttribute('aria-valuenow', '0');
+      return;
+    }
+    const pct = Math.max(0, Math.min(100, Math.round(ratio * 100)));
+    loadingProgress.hidden = false;
+    loadingProgressFill.style.width = `${pct}%`;
+    loadingProgress.setAttribute('aria-valuenow', String(pct));
   };
 
   const setLoading = (active: boolean) => {
     loadingOverlay.hidden = !active;
+    if (!active) setLoadingProgress(null);
   };
 
   const showLoadError = (error: unknown, returnToGallery = false) => {
@@ -549,6 +586,7 @@ function init(): void {
 
   const handleLocalFile = async (file: File) => {
     const v = ensureViewer();
+    const hadModel = hasModel;
     showView('viewer');
     setLoading(true);
     setAnalysisStatus('idle');
@@ -558,7 +596,9 @@ function init(): void {
       const group = await loadFromFile(file);
       handleLoadedModel(group, v);
     } catch (error) {
-      showLoadError(error);
+      // Si no había un modelo previo, volver a la galería; si lo había, reanalizarlo.
+      showLoadError(error, !hadModel);
+      if (hadModel && currentGroup) runAnalysis(currentGroup);
     } finally {
       setLoading(false);
     }
@@ -572,12 +612,17 @@ function init(): void {
     const v = ensureViewer();
     showView('viewer');
     setLoading(true);
+    setLoadingProgress(null);
     setAnalysisStatus('idle');
     analysisRun++;
     resetAnalysisUi();
     try {
-      const group = await loadFromUrl(joinUrl(BASE_URL, model.file));
+      const group = await loadFromUrl(joinUrl(BASE_URL, model.file), (loaded, total) => {
+        setLoadingProgress(loaded / total);
+      });
       handleLoadedModel(group, v);
+      // Solo se recuerdan los modelos abiertos desde la galería, no los locales.
+      writeStored(LAST_MODEL_KEY, model.id);
     } catch (error) {
       showLoadError(error, true);
     } finally {
@@ -653,15 +698,15 @@ function init(): void {
   resetOverridesButton.addEventListener('click', () => resetCurrentPreset('Overrides reseteados'));
 
   window.addEventListener('beforeunload', () => {
+    // Invalida cualquier análisis en curso para no mostrar un toast al cerrar.
+    analysisRun++;
     window.clearTimeout(reanalysisTimer);
     analysis.dispose();
     viewer?.dispose();
   });
 
   showView('gallery');
-  void gallery.load();
-
-  loadPresets(BASE_URL)
+  const presetsReady = loadPresets(BASE_URL)
     .then((loaded) => {
       presets = loaded;
       refreshPreset();
@@ -671,6 +716,14 @@ function init(): void {
       settingsPanel.showUnavailable('No se pudieron cargar los presets.');
       showToast('No se pudieron cargar los presets', 'error');
     });
+
+  void gallery.load().then((models) => {
+    const lastModelId = readStored(LAST_MODEL_KEY);
+    if (!lastModelId) return;
+    const lastModel = models.find((model) => model.id === lastModelId);
+    if (!lastModel) return;
+    void presetsReady.then(() => openGalleryModel(lastModel));
+  });
 }
 
 function buildResolvedRow(key: string, label: string, value: PresetValue): DocumentFragment {

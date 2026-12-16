@@ -10,13 +10,34 @@ export async function loadFromFile(file: File): Promise<THREE.Group> {
   return parse3mf(buffer);
 }
 
-export async function loadFromUrl(url: string): Promise<THREE.Group> {
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status} al descargar ${url}`);
-  }
-  const buffer = await response.arrayBuffer();
-  return parse3mf(buffer);
+export type DownloadProgress = (loadedBytes: number, totalBytes: number) => void;
+
+/** Descarga un .3mf con XHR para informar del progreso real de la descarga. */
+export function loadFromUrl(url: string, onProgress?: DownloadProgress): Promise<THREE.Group> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', url);
+    xhr.responseType = 'arraybuffer';
+    xhr.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onProgress?.(event.loaded, event.total);
+      }
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300 && xhr.response instanceof ArrayBuffer) {
+        try {
+          resolve(parse3mf(xhr.response));
+        } catch (error) {
+          reject(error);
+        }
+      } else {
+        reject(new Error(`HTTP ${xhr.status} al descargar ${url}`));
+      }
+    };
+    xhr.onerror = () => reject(new Error(`Error de red al descargar ${url}`));
+    xhr.onabort = () => reject(new Error(`Descarga cancelada: ${url}`));
+    xhr.send();
+  });
 }
 
 function parse3mf(buffer: ArrayBuffer): THREE.Group {

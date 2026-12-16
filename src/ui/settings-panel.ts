@@ -82,6 +82,7 @@ export class SettingsPanel {
     section.dataset.section = sectionId;
 
     const isOpen = this.openSections.has(sectionId);
+    section.classList.toggle('is-open', isOpen);
     const bodyId = `accordion-body-${sectionId}`;
 
     const header = document.createElement('button');
@@ -91,26 +92,34 @@ export class SettingsPanel {
     header.setAttribute('aria-controls', bodyId);
     header.innerHTML = `<span>${label}</span><span class="accordion__chevron" aria-hidden="true">▾</span>`;
 
+    // Panel animado con grid-template-rows; inert evita el foco en secciones cerradas.
+    const panel = document.createElement('div');
+    panel.className = 'accordion__panel';
+    panel.id = bodyId;
+    panel.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+    panel.toggleAttribute('inert', !isOpen);
+
     const body = document.createElement('div');
     body.className = 'accordion__body';
-    body.id = bodyId;
-    body.hidden = !isOpen;
+    const content = document.createElement('div');
+    content.className = 'accordion__content';
+    for (const field of fields) {
+      content.appendChild(this.buildField(field));
+    }
+    body.appendChild(content);
+    panel.appendChild(body);
 
     header.addEventListener('click', () => {
-      const open = body.hidden;
-      body.hidden = !open;
-      header.setAttribute('aria-expanded', open ? 'true' : 'false');
+      const open = !section.classList.contains('is-open');
       section.classList.toggle('is-open', open);
+      header.setAttribute('aria-expanded', open ? 'true' : 'false');
+      panel.setAttribute('aria-hidden', open ? 'false' : 'true');
+      panel.toggleAttribute('inert', !open);
       if (open) this.openSections.add(sectionId);
       else this.openSections.delete(sectionId);
     });
-    section.classList.toggle('is-open', isOpen);
 
-    for (const field of fields) {
-      body.appendChild(this.buildField(field));
-    }
-
-    section.append(header, body);
+    section.append(header, panel);
     return section;
   }
 
@@ -120,6 +129,7 @@ export class SettingsPanel {
     wrapper.dataset.field = field.id;
 
     const controlId = `field-${field.id.replace(/\./g, '-')}`;
+    const tipId = `tip-${field.id.replace(/\./g, '-')}`;
     const label = document.createElement('label');
     label.className = 'field__label';
     label.htmlFor = controlId;
@@ -130,6 +140,7 @@ export class SettingsPanel {
     key.textContent = `(${field.technicalKey})`;
 
     const control = this.buildControl(field, controlId);
+    control.title = field.descriptionEs;
     this.controls.set(field.id, control);
     const emit = () => {
       const value = this.readControl(field, control);
@@ -141,12 +152,26 @@ export class SettingsPanel {
       emit();
     });
 
+    // Icono "?" con tooltip accesible (hover y foco de teclado).
+    const help = document.createElement('span');
+    help.className = 'field__help';
+    help.tabIndex = 0;
+    help.textContent = '?';
+    help.dataset.tip = field.descriptionEs;
+    help.setAttribute('aria-label', `Más información sobre ${field.labelEs}`);
+    help.setAttribute('aria-describedby', tipId);
+    const tip = document.createElement('span');
+    tip.className = 'field__tip';
+    tip.id = tipId;
+    tip.setAttribute('role', 'tooltip');
+    tip.textContent = field.descriptionEs;
+
     if (field.type === 'checkbox') {
       const row = document.createElement('div');
       row.className = 'field__check';
       const text = document.createElement('span');
       text.className = 'field__text';
-      text.append(label, key);
+      text.append(label, key, help, tip);
       row.append(control, text);
       wrapper.appendChild(row);
       return wrapper;
@@ -154,7 +179,7 @@ export class SettingsPanel {
 
     const head = document.createElement('div');
     head.className = 'field__head';
-    head.append(label, key, ...(field.type === 'range' ? [this.buildRangeOutput(field)] : []));
+    head.append(label, key, help, tip, ...(field.type === 'range' ? [this.buildRangeOutput(field)] : []));
 
     const controlWrap = document.createElement('div');
     controlWrap.className = 'field__control';
