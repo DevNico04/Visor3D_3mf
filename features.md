@@ -1064,3 +1064,189 @@ text
 ---
 
 Con esto tienes el plan completo en un solo `.md`. Cópialo a `PLAN.md` en la raíz del repo y, cuando quieras, te escribo el **prompt concreto de la Fase 0** para pegárselo al agente directamente (con el contexto mínimo y las instrucciones de "no adelantes fases"). ¿Lo hacemos?
+
+
+### Fase 8 — Simulación de soportes
+
+**Objetivo**: a partir de las regiones de voladizo e islas detectadas en la
+Fase 4, generar geometría de soporte y visualizarla en el visor. El usuario
+puede elegir el tipo de soporte, ajustar sus parámetros y ver el resultado
+antes de imprimir.
+
+**Alcance**
+
+- Tipos implementados: **Lineal (columnas)** y **Árbol (tree)**. Los tipos
+  *Aletas (fins)* y *Espacio negativo* quedan como "próximamente" en la UI
+  (deshabilitados con tooltip), documentados en el README.
+- Se añade una nueva sección **"Soportes"** en el panel de settings de
+  *Prepare*, debajo de la sección *Soporte* existente.
+- Los soportes se muestran en el visor con un material distinto al del
+  modelo (translúcido o color distinto) y se pueden ocultar/mostrar con un
+  toggle.
+- Los soportes **no** se analizan como parte del modelo: el mapa de calor y
+  el scoring del modelo original no cambian. Son una capa visual adicional.
+
+**Tareas**
+
+1. **UI — Sección "Soportes" en el panel de settings**
+   - Selector de tipo (`support_sim_type`):
+     - `none` — Sin simulación
+     - `linear` — Lineal (columnas)
+     - `tree` — Árbol
+     - `fins` — Aletas *(deshabilitado, tooltip "Próximamente")*
+     - `negative` — Espacio negativo *(deshabilitado, tooltip "Próximamente")*
+   - Parámetros comunes:
+     - `support_threshold_angle` (reutiliza el del preset; default 50°)
+     - `support_density` (slider 5–30 %, default 15 %)
+     - `support_interface_layers` (input 0–5, default 2) — capas de interfaz
+       (las que tocan el modelo)
+   - Parámetros específicos de lineal:
+     - `support_pattern`: `grid` | `zigzag` | `snug` (select)
+     - `support_wall_loops`: 0–3 (default 1)
+   - Parámetros específicos de árbol:
+     - `tree_branch_diameter`: 1–5 mm (default 2.5)
+     - `tree_angle`: 10–45° (default 30°) — ángulo de inclinación de las ramas
+   - Toggle "Mostrar soportes" (checkbox, default `true` cuando hay
+     soportes generados).
+   - Botón "Generar soportes" (o generación automática al cambiar
+     parámetros, debounced 500 ms, igual que el análisis).
+
+2. **Worker de generación de soportes**
+   - Nuevo módulo `src/analysis/supports.worker.ts`, independiente del
+     `analysis.worker.ts`.
+   - Entrada (`SupportsInput`):
+     - `positions`, `indices` del modelo (transferidos, con copia de
+       seguridad en el hilo principal para poder re-analizar).
+     - `faceSeverity` del análisis (para identificar voladizos e islas).
+     - `baseZ` (mínimo Z global).
+     - `type`: `'linear' | 'tree'`.
+     - `params`: objeto con los parámetros del apartado anterior.
+   - Salida (`SupportsResult`):
+     - `positions`, `indices`, `normals` de la malla de soportes (nueva
+       geometría).
+     - `supportFaceCount`: número de triángulos generados.
+     - `estimatedVolume`: volumen aproximado del soporte en cm³ (útil para
+       estimar tiempo/material).
+     - `durationMs`.
+
+3. **Algoritmo lineal (columnas)**
+   - **Agrupación de voladizos**: tomar las caras con
+     `faceSeverity === 2 || faceSeverity === 3` (críticas e islas). Agrupar
+     por **componentes conexas** usando el grafo de adyacencia que ya
+     tienes de la Fase 4 (`islands.ts`). Cada componente es una "región de
+     voladizo" candidata.
+   - **Proyección al suelo**: para cada región, calcular su AABB
+     (`minX, maxX, minY, maxY, minZ`). El soporte debe ir desde `baseZ`
+     hasta `minZ` de la región (o hasta `maxZ` de la región si la región
+     está "boca abajo" y hay que soportarla desde abajo).
+   - **Generación de columnas**: dentro del AABB, generar una rejilla de
+     columnas con espaciado `density` (p. ej. 2 mm) y sección
+     `wall_loops` × `line_width` (p. ej. 1 × 0.42 = 0.42 mm). Cada columna
+     es un prisma vertical que va desde `baseZ` hasta la altura de la
+     región. Para `pattern = grid`, alternar orientación (0° / 90°) entre
+     columnas adyacentes. Para `zigzag`, una sola dirección con zigzag.
+   - **Interfaz**: añadir `support_interface_layers` capas horizontales
+     (planos finos) en la parte superior de cada columna, tocando el
+     voladizo. Se modelan como discos o rectángulos planos.
+   - **Fusión**: las columnas + interfaces se fusionan en un único
+     `BufferGeometry` (sin booleanas, solo concatenación; los solapes no
+     importan visualmente).
+   - Rendimiento: el algoritmo es O(R × C) donde R = número de regiones y
+     C = columnas por región. Para 50 regiones y 100 columnas cada una,
+     son ~5000 prismas → ~60k triángulos, perfectamente manejable.
+
+4. **Algoritmo árbol (tree)**
+   - **Puntos de anclaje**: para cada región de voladizo, muestrear puntos
+     de la superficie (uno cada ~2 mm²) → conjunto de puntos a soportar
+     `P = {p1, p2, ...}`.
+   - **Agrupación por proximidad**: clusterizar `P` con un radio de
+     ~10 mm (DBSCAN ligero o union-find). Cada cluster se convierte en una
+     "rama" que nace de la base.
+   - **Generación de tronco**: para cada cluster, calcular el centroide
+     proyectado al suelo (`baseZ`) → punto de nacimiento del tronco. El
+     tronco es un cilindro vertical de diámetro `tree_branch_diameter` que
+     sube hasta una altura `h = minZ del cluster`.
+   - **Generación de ramas**: desde la parte superior del tronco, generar
+     ramas cilíndricas (más finas, ~60 % del diámetro del tronco) que
+     conectan con cada punto de anclaje. El ángulo de la rama respecto a
+     la vertical debe ser ≤ `tree_angle` para que sea imprimible. Si un
+     punto está muy lejos del tronco, se genera una rama intermedia.
+   - **Fusión de ramas**: las ramas que se cruzan se fusionan
+     visualmente (concatenación de geometría; no hace falta booleana).
+   - **Interfaz**: igual que en lineal, un disco plano en cada punto de
+     anclaje.
+   - **Simplificación**: para una primera versión, se puede aproximar cada
+     rama a un cilindro recto (no hace falta curva de Bézier) y solo
+     generar un nivel de ramificación. Si el resultado es visualmente
+     aceptable, se deja así; si no, se añade un segundo nivel.
+   - Rendimiento: O(P) donde P = número de puntos de anclaje. Para 1000
+     puntos → ~50k triángulos. Manejable.
+
+5. **Visualización en el visor**
+   - Nueva capa `supportsGroup: THREE.Group` en el `Viewer`, separada del
+     `modelGroup`.
+   - Material de soportes: `MeshStandardMaterial({ color: 0x8b5cf6, transparent: true, opacity: 0.55, depthWrite: false })`
+     — morado translúcido para distinguirlo del modelo. `flatShading: true`.
+   - Toggle "Mostrar soportes" en el header de *Preview* (checkbox) que
+     hace `supportsGroup.visible = !visible`.
+   - Al cambiar de tipo o parámetros, se libera la geometría anterior
+     (`dispose()`) y se genera la nueva.
+   - Los soportes **no** participan en el heatmap ni en el scoring.
+
+6. **UI de resultados de soportes**
+   - En el panel flotante de *Preview*, añadir una sección "Soportes":
+     - Tipo activo.
+     - Número de triángulos generados.
+     - Volumen estimado (cm³) y peso aproximado (g, asumiendo densidad
+       del PLA 1.24 g/cm³).
+     - Tiempo estimado de impresión: `volumen / max_volumetric_speed` +
+       overhead (estimación muy rough, con disclaimer "estimación
+       aproximada").
+   - Si el tipo es `none`, la sección muestra "Sin simulación de soportes".
+
+7. **Persistencia**
+   - El tipo y parámetros de soporte se guardan en `localStorage` bajo
+     `visor3d:support-sim` (separado de los overrides del preset).
+   - Se aplican automáticamente al cargar un modelo nuevo.
+
+**Definition of Done**
+
+- En *Prepare*, la sección "Soportes" aparece con el selector de tipo y
+  parámetros. Los tipos `fins` y `negative` se ven deshabilitados con
+  tooltip.
+- Al seleccionar `linear` y pulsar "Generar soportes" (o cambiar un
+  parámetro), se generan columnas que van desde la base hasta las zonas de
+  voladizo. Son visibles en el visor en morado translúcido.
+- Al seleccionar `tree`, se generan troncos + ramas que conectan las zonas
+  de voladizo con la base. Visualmente se distingue de `linear`.
+- El toggle "Mostrar soportes" oculta/muestra la capa sin regenerar.
+- Cambiar `support_density` de 15 % a 30 % duplica visualmente el número
+  de columnas (en `linear`) o la densidad de ramas (en `tree`).
+- El panel de resultados muestra volumen y tiempo estimado, coherentes al
+  cambiar de tipo.
+- La generación de soportes corre en un Worker (DevTools → Workers) y la
+  UI no se congela.
+- Un modelo de 500k triángulos genera soportes en < 3 s.
+- Al cargar un modelo nuevo o cambiar de preset, los soportes se regeneran
+  automáticamente con los parámetros guardados.
+- Tests unitarios de `supports/linear.ts` y `supports/tree.ts` con mallas
+  sintéticas: un cubo elevado (debe generar columnas), un voladizo en L
+  (debe generar soporte en la zona crítica), una esfera (no debe generar
+  soportes si no hay voladizos > umbral).
+
+**Notas para el agente**
+
+- La malla de soportes puede tener solapes internos (columnas que se
+  cruzan, ramas que se tocan). **No** hace falta hacer booleanas para
+  visualización; basta con concatenar geometrías. Si en el futuro se
+  quiere exportar a STL, ahí sí habría que limpiar con `manifold-3d`.
+- El algoritmo `tree` es el más complejo. Si en la primera iteración no
+  queda bien, se puede simplificar a "un tronco por cluster, una rama
+  recta por punto de anclaje" y dejar la mejora para una fase posterior.
+- Los umbrales de voladizo (`support_threshold_angle`) deben leerse del
+  preset activo, no hardcodearse. Si el usuario cambia el ángulo en
+  *Soporte* (sección existente de la Fase 5), la simulación de soportes
+  debe recalcularse con el nuevo umbral.
+- Cuidado con la memoria: liberar siempre las geometrías anteriores antes
+  de generar las nuevas (`geometry.dispose()`), y no acumular
+  `supportsGroup.children` sin limpiar.
